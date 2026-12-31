@@ -145,6 +145,11 @@ try {
   await p.waitForTimeout(100);
   seen = await views();
   check('A slow new photo leaves Home usable, never shows the old one, and fades in without moving anything', seen.length === 2 && !seen[0].photo && seen[0].t < 1700 && seen[1].photo && JSON.stringify([seen[0].rows, seen[0].time]) === JSON.stringify([seen[1].rows, seen[1].time]) && !(await p.evaluate(rev => __shownLog.includes(rev), first)) && await p.evaluate(() => document.getElementById('photo').classList.contains('is-arriving')), seen);
+  // A damaged stored frost costs neither the photo nor the frost: it is made again.
+  tv.delay = null; tv.revision = second;
+  await p.evaluate(() => { const f = JSON.parse(localStorage.getItem('cleanframe.art.frost.v1')); f.frost = 'data:image/jpeg;base64,AAAA'; localStorage.setItem('cleanframe.art.frost.v1', JSON.stringify(f)); });
+  await p.reload(); await ready(); await p.waitForTimeout(200);
+  check('A damaged stored frost does not keep the photo off Home and is made again', (await state()).shown.artRevision === second && (await views()).every(v => v.photo) && await p.evaluate(() => document.getElementById('sheetBg').naturalWidth === 480 && JSON.parse(localStorage.getItem('cleanframe.art.frost.v1')).frost.length > 100));
   // Inputs that are never reported do not keep Home closed.
   await fresh({ seed: { ...seed, home }, tv: { inputsMs: 60000 } });
   check('Inputs the TV never reports do not hold Home back', (await views())[0].t < 1700, await views());

@@ -410,7 +410,7 @@ html.is-avplay .sheet-bg,html.is-avplay .sheet-veil,html.is-avplay .cams{visibil
 html.is-avplay .scene{background:transparent!important}
 .avplayer{position:fixed;left:0;top:0;width:1px;height:1px;z-index:-1}
 /* Weather sits beside the clock in the same face, a step lighter. */
-.clock .weather{display:inline-flex;align-items:center;margin-left:22px;opacity:.86}
+.clock .weather{display:inline-flex;align-items:center;justify-content:flex-end;min-width:2.5em;margin-left:22px;opacity:.86}
 .clock .weather.is-waiting{visibility:hidden}
 .clock .weather .ico{width:.78em;height:.78em;stroke-width:1.7;margin-right:8px}
 

@@ -1337,8 +1337,10 @@
     }
     function build(artURL) {
       var key = bundleKey(), revision = artRecord ? artRecord.revision : null;
-      var imgs = { photo: makeImg('photo', artURL), bg: makeImg('sheet-bg', savedFrost(revision) || artURL) }, keys = Object.keys(imgs), left = keys.length, allOk = true;
+      var frost = savedFrost(revision), imgs = { photo: makeImg('photo', artURL), bg: makeImg('sheet-bg', frost || artURL) }, keys = Object.keys(imgs), left = keys.length, allOk = true;
       keys.forEach(function (k) { whenReady(imgs[k], function (ok) {
+        // A damaged stored frost never costs the photo: it is dropped here and made again (frostSheet).
+        if (!ok && k === 'bg' && frost) { try { localStorage.removeItem(FROST_KEY); } catch (e) { /* Made again anyway. */ } ok = true; }
         allOk = allOk && ok;
         if (--left || token !== lookToken) return;
         done(allOk ? { key: key, imgs: imgs, artRevision: revision, artURL: artURL } : null);
