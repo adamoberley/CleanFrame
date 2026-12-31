@@ -812,7 +812,7 @@ try {
       await p.route('https://api.open-meteo.com/**', r => r.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/json', body: JSON.stringify({ current: { temperature_2m: 54.4, weather_code: 2, is_day: 1 } }) }));
     });
     check('The clock shows by default without weather', await current.evaluate(() => !!document.querySelector('#caption .clock') && !document.querySelector('#caption .weather')));
-    await look({ clock: 'weather' }); await current.waitForFunction(() => document.querySelector('#caption .weather'));
+    await look({ clock: 'weather' }); await current.waitForFunction(() => document.querySelector('#caption .weather:not(.is-waiting)'));
     check('With weather shows the temperature and an icon beside the clock', await current.evaluate(() => /54°/.test(document.querySelector('#caption .weather').textContent) && !!document.querySelector('#caption .weather svg')));
     await look({ clock: 'off' });
     check('Clock Off hides the clock and weather', await current.evaluate(() => !document.querySelector('#caption .clock')));
