@@ -16,7 +16,7 @@ At launch Home is laid out unseen on a dark screen and put up in one step, with 
 
 ## Settings and appearance
 
-Settings has four rows: **Apps on Home** (the membership and arrangement editor), **Visual**, **Artwork** (brightness, menu contrast and colour of the Art photo) and **Samsung Home**. Samsung Home is an action: OK opens Samsung's Home screen directly. The background is always the Art Mode photo, and all text uses the TV's system font, One UI Sans (`FONT_STACK`). Visual uses a two-pane screen with visible choices on the left and the committed Home preview on the right.
+Settings has five rows: **Apps on Home** (the membership and arrangement editor), **Visual**, **Artwork** (brightness, menu contrast and colour of the Art photo), **Names & icons** and **Samsung Home**. Samsung Home is an action: OK opens Samsung's Home screen directly. The background is always the Art Mode photo, and all text uses the TV's system font, One UI Sans (`FONT_STACK`). Visual uses a two-pane screen with visible choices on the left and the committed Home preview on the right.
 
 | Visual row | Choices |
 | --- | --- |
@@ -27,6 +27,8 @@ Settings has four rows: **Apps on Home** (the membership and arrangement editor)
 | Clock | Off, Clock (default) or With weather; weather is offered only when a location is configured (`cleanframe.weather.v1`) and comes from Open-Meteo, refreshed at most every 20 minutes; a reading older than 3 hours is hidden |
 
 Up/Down moves between rows. Left/Right moves between choices in a horizontal row. Focus alone changes neither the preview nor saved preferences in these appearance groups. The preview continues to show the committed appearance while a change loads. OK applies the focused value. A checkmark identifies the applied value; the filled plate identifies remote focus. Applying the current value does not write again.
+
+**Names & icons** lists the inputs, the apps on Home and the other installed apps. Each can have its own name (up to 40 characters, typed on an on-screen keyboard) and an icon from the bundled set. Only the label and the icon change: the app or HDMI port that opens stays the same, and editing Home keeps them. Choosing an icon or Save on the keyboard saves at once; Back or Cancel leaves the saved name as it was. An empty name, the Original icon or **Restore defaults** brings the original back.
 
 An appearance change applies only after the Art photo is ready (when a new one is needed) and storage succeeds. A load or storage failure keeps the previous appearance and checkmark, with a Try again action. Back cancels a pending change, leaves the group and keeps completed changes. Late load callbacks cannot apply a cancelled choice. There is no Save button. Returning to a group restores its last choice focus; returning to Settings restores its category focus. There is no bundled wallpaper picker or rotation menu.
 
