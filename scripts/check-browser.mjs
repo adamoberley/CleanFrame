@@ -719,7 +719,13 @@ try {
     await act('home.app.hdmi1');
     await current.waitForFunction(() => __tv.calls.some(c => c.method === 'setSource'));
     check('Renamed HDMI opens its original physical port', await current.evaluate(() => __tv.calls.some(c => c.method === 'setSource' && c.type === 'HDMI' && c.number === 1)));
-    await scene('settings'); await act('settings.group.customize'); await act('customize.app.hdmi1'); await act('customize.reset');
+    await scene('settings'); await act('settings.group.customize'); await act('customize.app.hdmi1');
+    await act('customize.name'); await act('customize.clear'); await current.keyboard.type('W'.repeat(40)); await act('customize.save');
+    check('A long name without spaces wraps inside the preview box', await current.evaluate(() => {
+      const box = document.querySelector('.custom-preview').getBoundingClientRect(), text = document.querySelector('.custom-preview > span:last-child').getBoundingClientRect();
+      return text.left >= box.left && text.right <= box.right && text.bottom <= box.bottom;
+    }));
+    await act('customize.reset');
     check('Reset restores the original label and icon', !(await stored()).customizations.hdmi1);
     await scene('home');
     check('Default mark and name return without a reload', await current.evaluate(() => {
