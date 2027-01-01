@@ -439,7 +439,7 @@ html.is-avplay .scene{background:transparent!important}
 .custom-button.is-focus .custom-sub{color:var(--solid-mute)}
 .custom-view-customizeItem .custom-list-row{min-height:120px}
 .custom-position{margin:8px 28px;color:var(--mute);font-size:24px}
-.custom-preview{position:absolute;right:0;top:160px;width:550px;height:300px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:30px;border-radius:24px;background:rgba(0,0,0,.24);font-size:44px;line-height:52px;overflow-wrap:break-word}
+.custom-preview{position:absolute;right:0;top:160px;width:550px;min-height:300px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:30px;border-radius:24px;background:rgba(0,0,0,.24);font-size:44px;line-height:52px;overflow-wrap:break-word}
 .custom-preview>.mark{margin-bottom:20px}
 /* A flex child grows to its longest word; cap it so a name without spaces wraps in the box. */
 .custom-preview>span:last-child{max-width:100%}
