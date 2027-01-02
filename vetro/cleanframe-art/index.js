@@ -21,12 +21,9 @@ function parsePreference(buf) {
   imagePath(c.ContentID, c.ImagePath);
   if (typeof c.ImageWidth !== 'number' || typeof c.ImageHeight !== 'number' || c.ImageWidth % 1 || c.ImageHeight % 1 ||
       c.ImageWidth < 1 || c.ImageHeight < 1 || c.ImageWidth > 16384 || c.ImageHeight > 16384 || c.ImageWidth * c.ImageHeight > 64000000) invalid();
-  // This bridge deliberately handles unfiltered, unmatted uploaded JPEGs only.
-  // Support older Frame firmware with separate matte fields.
-  var unmatted = c.UserMatteType === '' || c.UserMatteType === 'none' ||
-    (typeof c.UserMatteType === 'undefined' &&
-     c.MatteType === 'none' && c.PortraitMatteType === 'none');
-  if (c.PhotoFilter !== 'None' || !unmatted) invalid();
+  // This bridge deliberately handles unfiltered uploaded JPEGs only. A matte is fine: Art Mode
+  // draws it around the photo, so the file is still the whole picture and Home shows it full-screen.
+  if (c.PhotoFilter !== 'None') invalid();
   return { contentId: c.ContentID, width: c.ImageWidth, height: c.ImageHeight };
 }
 function jpegSize(buf) {

@@ -62,33 +62,43 @@ test('typed preference parsing returns only allowlisted metadata', () => {
   for (const [offset, value] of [[0, 24], [4, 1], [4 + KEY.length, 2], [4 + KEY.length + 1, 2]]) {
     const corrupt = pref(); corrupt[offset] = value; assert.throws(() => shard.parsePreference(corrupt));
   }
-  for (const patch of [{ ImageWidth: '1920' }, { ImageHeight: -1 }, { ImageWidth: 1.2 }, { ImageHeight: 100000 }, { PhotoFilter: 'Warm' }, { UserMatteType: 'shadowbox' }, { ImagePath: '/etc/passwd' }]) assert.throws(() => shard.parsePreference(pref(content('MY_TEST', patch))));
+  for (const patch of [{ ImageWidth: '1920' }, { ImageHeight: -1 }, { ImageWidth: 1.2 }, { ImageHeight: 100000 }, { PhotoFilter: 'Warm' }, { PhotoFilter: undefined }, { ImagePath: '/etc/passwd' }]) assert.throws(() => shard.parsePreference(pref(content('MY_TEST', patch))));
   assert.throws(() => shard.parsePreference(pref(null)));
   assert.throws(() => shard.parsePreference(pref(content(), { Content: [] })));
 });
-test('2022 Frame preference supports separate matte fields', () => {
-  const legacy = {
-    UserMatteType: undefined,
-    MatteType: 'none',
-    PortraitMatteType: 'none'
-  };
-
-  assert.deepEqual(
-    shard.parsePreference(pref(content('MY_TEST', legacy))),
-    { contentId: 'MY_TEST', width: dimensions.width, height: dimensions.height }
-  );
-
-  for (const patch of [
-    { MatteType: 'shadowbox' },
-    { PortraitMatteType: 'modern' },
-    { MatteType: undefined },
-    { PortraitMatteType: undefined },
-    { PhotoFilter: 'Warm' }
-  ]) {
-    assert.throws(() =>
-      shard.parsePreference(pref(content('MY_TEST', { ...legacy, ...patch })))
+// 2024 Frames report UserMatteType; 2022 Frames report MatteType and PortraitMatteType.
+const mattes = [
+  { UserMatteType: 'none' },
+  { UserMatteType: 'shadowbox_polar' },
+  { UserMatteType: undefined, MatteType: 'none', PortraitMatteType: 'none' },
+  { UserMatteType: undefined, MatteType: 'shadowbox_polar', PortraitMatteType: 'none' },
+  { UserMatteType: undefined, MatteType: 'none', PortraitMatteType: 'modern_apricot' }
+];
+test('a Samsung matte never hides the photo, but a photo filter does', () => {
+  for (const matte of mattes) {
+    assert.deepEqual(
+      shard.parsePreference(pref(content('MY_TEST', matte))),
+      { contentId: 'MY_TEST', width: dimensions.width, height: dimensions.height }
     );
+    for (const PhotoFilter of ['Warm', '', undefined]) {
+      assert.throws(() => shard.parsePreference(pref(content('MY_TEST', { ...matte, PhotoFilter }))));
+    }
   }
+});
+test('a matted photo is served as the original file, and changing only its matte keeps the same revision', async () => {
+  await harness(async ({ port, setInput }) => {
+    let revision;
+    for (const matte of mattes) {
+      setInput(pref(content('MY_TEST', matte)));
+      await sleep(20); // Past the reuse window set below.
+      const meta = await get(port);
+      assert.equal(meta.status, 200);
+      const body = JSON.parse(meta.body);
+      revision = revision || body.revision;
+      assert.equal(body.revision, revision);
+      assert.deepEqual((await get(port, body.imageUrl)).body, jpeg);
+    }
+  }, { reuseMs: 1 });
 });
 
 test('Art picture settings keep only bounded brightness and colour temperature', () => {
