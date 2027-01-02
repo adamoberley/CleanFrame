@@ -74,6 +74,18 @@ function wsFrames(buf) {
   }
   return { frames: out, rest: buf };
 }
+// The TV's own copy of the Art Mode picture settings, readable without joining the Art channel.
+// Prints one `4, (   "frame_brightness" )` line per value on a 2022 Frame; plain JSON is accepted too.
+var LOOK_COMMAND = 'vconftool get db/screend/setting 2>/dev/null || :';
+// The picture values in that output, or null when this TV does not have them.
+function parseStoredLook(out) {
+  function value(name) {
+    var m = new RegExp('(?:^|\\n)\\s*(-?\\d{1,3}),?\\s*\\(\\s*"' + name + '"\\s*\\)|"' + name + '"\\s*:\\s*"?(-?\\d{1,3})\\b').exec(out);
+    return m ? m[1] || m[2] : undefined;
+  }
+  try { return parseSettings([{ item: 'brightness', value: value('frame_brightness') }, { item: 'color_temperature', value: value('frame_color_tone') }]); }
+  catch (e) { return null; }
+}
 // Only the two whole-number picture values are kept from the Art API reply.
 function parseSettings(list) {
   var look = {}, ranges = { brightness: [0, 10, 'brightness'], color_temperature: [-5, 5, 'colorTemperature'] };
@@ -98,6 +110,8 @@ function artHost(data) {
 }
 // Read-only Art Mode picture settings from the TV's own Art channel (port 8001,
 // no pairing token). One short-lived connection; nothing is ever written.
+// Only for TVs without the stored copy above: a client on the TV itself can take over the channel's
+// "host" address, and then other Art remotes (Home Assistant, for one) get no answer once it leaves.
 function artSettings(timeoutMs) {
   return new Promise(function (resolve, reject) {
     var stage = 'connect', target = 'host', socket, buf = bytes(0), upgraded = false, done = false, sent = false, id = crypto.randomBytes(16).toString('hex'), timer;
@@ -235,8 +249,8 @@ function listenAddress(config) {
 }
 function moduleFactory(ctx) {
   var dir = path.join(fs.realpathSync(ctx.dir), 'art-cache'), server = null, sockets = [], current = null, revisions = [], running = false;
-  var pendingHTTP = 0, address = '127.0.0.1', keyDigest = null, readSettings = ctx.artSettings || artSettings;
-  var look = null, lookAt = 0, lookTried = 0, lookRead = null, lookError = null;
+  var pendingHTTP = 0, address = '127.0.0.1', keyDigest = null, channelSettings = ctx.artSettings || artSettings;
+  var look = null, lookAt = 0, lookTried = 0, lookRead = null, lookError = null, lookStored = false;
   var mq = null, mqTimer = null, mqPing = null, pipHashes = null, pipState = { ringing: 0, lastError: null, installError: null, connected: false };
   // Remote keys run one at a time; a few more may wait, anything beyond that is dropped.
   var remoteQueue = [], remoteBusy = false, remoteState = { pressed: 0, dropped: 0, ignored: 0, lastKey: null, lastError: null };
@@ -308,13 +322,23 @@ function moduleFactory(ctx) {
     });
     return inflight;
   }
+  // The stored copy first. The Art channel is used only when this TV answered without one: never after
+  // a failed root command, and never again once the stored copy has been read.
+  function readSettings() {
+    return execute(LOOK_COMMAND).then(function (out) {
+      var value = parseStoredLook(out);
+      if (value) { lookStored = true; return value; }
+      if (lookStored) throw new Error('Art settings unavailable (stored)');
+      return channelSettings(8000);
+    }, function () { throw new Error('Art settings unavailable (root)'); });
+  }
   // Art picture settings are optional. At most one read runs at a time, and a new one starts
   // at most 3 s after the previous one finished. Returns the read in flight (it never rejects), or null.
   function settings() {
     var g = generation, read;
     if (!lookRead && (!lookTried || Date.now() - lookTried > lookMaxAge)) {
       lookTried = Date.now();
-      read = lookRead = Promise.resolve().then(function () { return readSettings(8000); }).then(function (value) {
+      read = lookRead = Promise.resolve().then(function () { return readSettings(); }).then(function (value) {
         if (running && g === generation) { look = value; lookAt = Date.now(); lookError = null; }
       }, function (e) { if (running && g === generation) lookError = String(e && e.message || e).slice(0, 80); })
         .then(function () { if (lookRead === read) { lookRead = null; lookTried = Date.now(); } });
@@ -659,7 +683,7 @@ function moduleFactory(ctx) {
   }
   function stop() {
     waiters.slice().forEach(function (w) { endWaiter(w, null); }); prefStamp = null; watchFailedAt = 0;
-    running = false; generation++; current = null; revisions = []; lastRead = 0; lastError = false; lookError = null; look = null; lookAt = 0; lookTried = 0; lookRead = null; lightsBusy = false;
+    running = false; generation++; current = null; revisions = []; lastRead = 0; lastError = false; lookError = null; look = null; lookAt = 0; lookTried = 0; lookRead = null; lookStored = false; lightsBusy = false;
     mqttStop(); homeStop(); remoteQueue = [];
     var old = server; server = null; starting = null;
     if (rejectStart) { rejectStart(new Error('Bridge stopped')); rejectStart = null; }
@@ -682,6 +706,7 @@ module.exports.localClient = localClient;
 module.exports.pkillPattern = pkillPattern;
 module.exports.listenAddress = listenAddress;
 module.exports.parseSettings = parseSettings;
+module.exports.parseStoredLook = parseStoredLook;
 module.exports.wsFrames = wsFrames;
 module.exports.artHost = artHost;
 module.exports.mqttPackets = mqttPackets;

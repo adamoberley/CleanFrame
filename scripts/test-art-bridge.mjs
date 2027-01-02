@@ -32,12 +32,19 @@ function get(port, path = '/current.json', origin = 'null', method = 'GET', extr
     }); request.on('error', reject); request.end();
   });
 }
+const said = stdout => ({ stdout, stderr: '', exit_code: 0, timed_out: false });
+const NO_STORED_LOOK = said("Error: Get: Layer 'system' Key 'db/screend/setting': No such file or directory\n");
+// As vconftool prints it on a 2022 Frame, with neighbours that must not be mistaken for the Art values.
+const storedLook = (brightness, tone) => `db/screend/setting, value = { (String)\n-1, (   "ambient_routine_offtimer_id" )\n9, (   "brightness_auto_on" )\n${brightness}, (   "frame_brightness" )\n${tone}, (   "frame_color_tone" )\n8, (   "photo_brightness" )\n1, (   "photo_color_tone" )\n8 (   "version" )\n}\n`;
 async function harness(run, options = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cleanframe-art-'))), port = await freePort();
   let input = pref(), image = jpeg, hold, calls = [], afterCopy, executeError = false, settingsImpl = () => Promise.reject(new Error('no Art channel'));
+  let storedImpl = () => NO_STORED_LOOK; // Most tests: a TV without the stored picture settings.
   const { config = {}, ...ctx } = options;
   const bridge = shard({ dir, artSettings: timeout => settingsImpl(timeout), config: { get: () => ({ port, ...config }) }, ...ctx, execute: async (cmd, timeout) => {
-    calls.push(cmd); assert.equal(timeout, 4000);
+    assert.equal(timeout, 4000);
+    if (cmd.startsWith('vconftool ')) { assert.equal(cmd, 'vconftool get db/screend/setting 2>/dev/null || :'); return storedImpl(); }
+    calls.push(cmd);
     if (executeError) return { stdout: 'PRIVATE OUTPUT', stderr: 'PRIVATE KEYS', exit_code: 1, timed_out: true };
     if (hold) await hold;
     if (cmd.startsWith('head -c 65537 ')) return { stdout: input.toString('base64'), stderr: '', exit_code: 0, timed_out: false };
@@ -50,7 +57,7 @@ async function harness(run, options = {}) {
     if (afterCopy) afterCopy();
     return { stdout: '', stderr: '', exit_code: 0, timed_out: false };
   } });
-  try { await bridge.start(); await run({ bridge, port, dir, calls, setInput: v => { input = v; }, setImage: v => { image = v; }, setHold: v => { hold = v; }, onCopy: fn => { afterCopy = fn; }, failExecute: () => { executeError = true; }, setSettings: fn => { settingsImpl = fn; } }); }
+  try { await bridge.start(); await run({ bridge, port, dir, calls, setInput: v => { input = v; }, setImage: v => { image = v; }, setHold: v => { hold = v; }, onCopy: fn => { afterCopy = fn; }, failExecute: () => { executeError = true; }, setSettings: fn => { settingsImpl = fn; }, setStored: fn => { storedImpl = fn; } }); }
   finally { await bridge.stop(); rmSync(dir, { recursive: true, force: true }); }
 }
 test('typed preference parsing returns only allowlisted metadata', () => {
@@ -106,6 +113,40 @@ test('Art picture settings keep only bounded brightness and colour temperature',
   assert.equal(shard.artHost({ id: 'me', clients: [{ id: 'bad id;', isHost: true }] }), null);
 });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+test('stored Art picture settings are parsed from vconftool output, within range only', () => {
+  assert.deepEqual(shard.parseStoredLook(storedLook(4, -2)), { brightness: 4, colorTemperature: -2 });
+  assert.deepEqual(shard.parseStoredLook(storedLook(0, 0)), { brightness: 0, colorTemperature: 0 });
+  assert.deepEqual(shard.parseStoredLook('db/screend/setting, value = {"photo_brightness":8,"frame_brightness":10,"frame_color_tone":"-5"} (String)'), { brightness: 10, colorTemperature: -5 });
+  assert.deepEqual(shard.parseStoredLook(storedLook(11, 3)), { colorTemperature: 3 }); // As with the channel, brightness is optional.
+  for (const out of ['', NO_STORED_LOOK.stdout, storedLook(4, 6), storedLook(4, 'x'), 'db/screend/setting, value = { (String)\n4, (   "photo_color_tone" )\n}']) assert.equal(shard.parseStoredLook(out), null, out);
+});
+test('the Art channel is never joined on a TV that stores the picture settings', async () => {
+  await harness(async ({ bridge, port, setSettings, setStored }) => {
+    let channel = 0, value = [4, -2];
+    setSettings(() => { channel++; return Promise.resolve({ brightness: 9, colorTemperature: 5 }); });
+    setStored(() => said(storedLook(...value)));
+    assert.deepEqual(JSON.parse((await get(port)).body).look, { brightness: 4, colorTemperature: -2 });
+    value = [7, 3]; await sleep(250);
+    assert.deepEqual(JSON.parse((await get(port)).body).look, { brightness: 7, colorTemperature: 3 });
+    // A later read without the values, or a failed root command, keeps the last look.
+    for (const [answer, error] of [[NO_STORED_LOOK, 'stored'], [{ ...said(''), exit_code: 1, timed_out: true }, 'root']]) {
+      setStored(() => answer); await sleep(250);
+      assert.deepEqual(JSON.parse((await get(port)).body).look, { brightness: 7, colorTemperature: 3 });
+      assert.equal(bridge.status().lookError, `Art settings unavailable (${error})`);
+    }
+    assert.equal(channel, 0);
+  }, { lookMaxAgeMs: 200 });
+});
+test('the Art channel is used when the TV has no stored settings, but not when the root command failed', async () => {
+  await harness(async ({ port, setSettings, setStored }) => {
+    let channel = 0;
+    setSettings(() => { channel++; return Promise.resolve({ brightness: 5, colorTemperature: 3 }); });
+    setStored(() => { throw new Error('no root agent connected'); });
+    assert.equal(JSON.parse((await get(port)).body).look, undefined); assert.equal(channel, 0);
+    setStored(() => NO_STORED_LOOK); await sleep(250);
+    assert.deepEqual(JSON.parse((await get(port)).body).look, { brightness: 5, colorTemperature: 3 }); assert.equal(channel, 1);
+  }, { lookMaxAgeMs: 200 });
+});
 test('current.json waits briefly for a stale Art look, then reports the last good value', async () => {
   await harness(async ({ port, setSettings }) => {
     let reads = 0, release;
